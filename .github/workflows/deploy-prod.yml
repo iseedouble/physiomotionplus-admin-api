@@ -50,11 +50,18 @@ jobs:
           FIRESTORE_DATABASE: ${{ vars.FIRESTORE_DATABASE_ID }}
           VIDEO_BUCKET_NAME: ${{ vars.VIDEO_BUCKET }}
           VIDEO_ADMIN_UIDS: ${{ vars.VIDEO_ALLOWED_ADMIN_UIDS }}
+          VIDEO_SIGNER: ${{ vars.VIDEO_SIGNER_SERVICE_ACCOUNT }}
+          CARE_CLIENT: ${{ vars.CARE_CLIENT_URL }}
+          CORS_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
         run: |
           set -euo pipefail
-          for value in "$PROJECT_ID" "$REGION" "$SERVICE" "$RUNTIME_SA" "$FIRESTORE_PROJECT" "$FIRESTORE_DATABASE" "$VIDEO_BUCKET_NAME" "$VIDEO_ADMIN_UIDS"; do
+          for value in "$PROJECT_ID" "$REGION" "$SERVICE" "$RUNTIME_SA" "$FIRESTORE_PROJECT" "$FIRESTORE_DATABASE" "$VIDEO_BUCKET_NAME" "$VIDEO_ADMIN_UIDS" "$VIDEO_SIGNER" "$CARE_CLIENT" "$CORS_ORIGINS"; do
             [[ -n "$value" ]] || { echo "A required prod deployment variable is empty." >&2; exit 1; }
           done
+          if [[ "$PROJECT_ID" == physiomotionplusapp-admin || "$FIRESTORE_PROJECT" == physiomotionplusdb || "$VIDEO_BUCKET_NAME" == physiomotionplus-videos-dev ]]; then
+            echo "The production API requires its own Cloud Run project, Firestore project, and video bucket." >&2
+            exit 1
+          fi
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" \
             --region "$REGION" \
@@ -63,6 +70,6 @@ jobs:
             --allow-unauthenticated \
             --service-account "$RUNTIME_SA" \
             --timeout=60 --cpu-throttling --min-instances=0 \
-            --update-env-vars "^@^FIRESTORE_PROJECT_ID=${FIRESTORE_PROJECT}@FIRESTORE_DATABASE_ID=${FIRESTORE_DATABASE}@VIDEO_BUCKET=${VIDEO_BUCKET_NAME}@VIDEO_ALLOWED_ADMIN_UIDS=${VIDEO_ADMIN_UIDS}" \
+            --update-env-vars "^~^FIREBASE_PROJECT_ID=${PROJECT_ID}~FIRESTORE_PROJECT_ID=${FIRESTORE_PROJECT}~FIRESTORE_DATABASE_ID=${FIRESTORE_DATABASE}~VIDEO_BUCKET=${VIDEO_BUCKET_NAME}~VIDEO_ALLOWED_ADMIN_UIDS=${VIDEO_ADMIN_UIDS}~VIDEO_SIGNER_SERVICE_ACCOUNT=${VIDEO_SIGNER}~CORS_ALLOWED_ORIGINS=${CORS_ORIGINS}~CARE_CLIENT_URL=${CARE_CLIENT}" \
             --remove-env-vars CARE_PUSH_ENABLED \
             --quiet
