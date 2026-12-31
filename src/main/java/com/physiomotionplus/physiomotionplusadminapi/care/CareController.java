@@ -3,16 +3,20 @@ package com.physiomotionplus.physiomotionplusadminapi.care;
 import com.physiomotionplus.physiomotionplusadminapi.security.firebase.FirebasePrincipal;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.*;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/care")
 public class CareController {
   private final CareService care;
+  private final ConversationEvents conversationEvents;
 
-  public CareController(CareService care) {
+  public CareController(CareService care, ConversationEvents conversationEvents) {
     this.care = care;
+    this.conversationEvents = conversationEvents;
   }
 
   @ModelAttribute
@@ -110,13 +114,20 @@ public class CareController {
     return care.open(actor(p), body.videoId());
   }
 
+  @GetMapping(path = "/threads/{id}/updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+  SseEmitter updates(@AuthenticationPrincipal FirebasePrincipal p, @PathVariable String id)
+      throws Exception {
+    return conversationEvents.open(actor(p), id);
+  }
+
   @GetMapping("/threads/{id}/messages")
   Object messages(
       @AuthenticationPrincipal FirebasePrincipal p,
       @PathVariable String id,
-      @RequestParam(defaultValue = "0") long before)
+      @RequestParam(defaultValue = "0") long before,
+      @RequestParam(required = false) Long after)
       throws Exception {
-    return care.messages(actor(p), id, before);
+    return care.messages(actor(p), id, before, after);
   }
 
   public record Message(String id, String body) {}

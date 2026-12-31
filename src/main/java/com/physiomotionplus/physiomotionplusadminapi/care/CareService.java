@@ -432,15 +432,24 @@ public class CareService {
     throw error(403, "This video is not published.");
   }
 
+  DocumentSnapshot messageThread(Actor a, String threadId) throws Exception {
+    return thread(a, threadId);
+  }
+
   Object messages(Actor a, String threadId, long before) throws Exception {
-    var thread = thread(a, threadId);
+    return messages(a, threadId, before, null);
+  }
+
+  Object messages(Actor a, String threadId, long before, Long after) throws Exception {
+    var thread = messageThread(a, threadId);
     Query q =
         db.collection("careThreads")
             .document(threadId)
             .collection("messages")
-            .orderBy("sequence", Query.Direction.DESCENDING)
+            .orderBy("sequence", after == null ? Query.Direction.DESCENDING : Query.Direction.ASCENDING)
             .limit(50);
-    if (before > 0) q = q.startAfter(before);
+    if (after != null) q = q.startAfter(after);
+    else if (before > 0) q = q.startAfter(before);
     return await(q.get()).getDocuments().stream().map(message -> messageData(message, thread)).toList();
   }
 
