@@ -1,6 +1,7 @@
 package com.physiomotionplus.physiomotionplusadminapi.security.firebase;
 
 import com.google.firebase.auth.FirebaseAuth;
+import com.physiomotionplus.physiomotionplusadminapi.security.OpenApiConfig;
 import com.google.firebase.auth.FirebaseToken;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -31,7 +32,8 @@ public class FirebaseAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return "OPTIONS".equalsIgnoreCase(request.getMethod());
+        return OpenApiConfig.DOCUMENTATION.matches(request)
+                || "OPTIONS".equalsIgnoreCase(request.getMethod());
     }
 
     @Override
