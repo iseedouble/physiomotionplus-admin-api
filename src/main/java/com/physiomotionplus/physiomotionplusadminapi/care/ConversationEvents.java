@@ -28,6 +28,20 @@ class ConversationEvents {
     return stream.emitter;
   }
 
+  SseEmitter openInbox(CareService.Actor actor) throws Exception {
+    var updates = care.inboxChanges(actor);
+    var stream = new Stream();
+    stream.start(() -> stream.updatesListener = updates.addSnapshotListener((snapshot, error) -> {
+      if (error != null) {
+        stream.finish();
+      } else {
+        Long version = snapshot == null ? null : snapshot.getLong("version");
+        stream.update(version == null ? 0 : version);
+      }
+    }));
+    return stream.emitter;
+  }
+
   @PreDestroy
   void stopTimer() {
     timer.shutdownNow();
@@ -36,17 +50,13 @@ class ConversationEvents {
   private final class Stream {
     private final SseEmitter emitter = new SseEmitter(45_000L);
     private ListenerRegistration connectionListener;
-    private ListenerRegistration threadListener;
+    private ListenerRegistration updatesListener;
     private ScheduledFuture<?> heartbeat;
     private long sequence = -1;
     private boolean closed;
 
-    synchronized void start(
-        DocumentReference thread, DocumentReference connection, CareService.Actor actor) {
-      emitter.onCompletion(this::close);
-      emitter.onError(ignored -> close());
-      emitter.onTimeout(this::finish);
-      try {
+    void start(DocumentReference thread, DocumentReference connection, CareService.Actor actor) {
+      start(() -> {
         connectionListener = connection.addSnapshotListener((snapshot, error) -> {
           if (error != null) {
             finish();
@@ -56,7 +66,7 @@ class ConversationEvents {
             revoke();
           }
         });
-        threadListener = thread.addSnapshotListener((snapshot, error) -> {
+        updatesListener = thread.addSnapshotListener((snapshot, error) -> {
           if (error != null) {
             finish();
           } else if (snapshot == null || !snapshot.exists()
@@ -68,6 +78,15 @@ class ConversationEvents {
             update(next == null ? 0 : next);
           }
         });
+      });
+    }
+
+    private synchronized void start(Runnable subscribe) {
+      emitter.onCompletion(this::close);
+      emitter.onError(ignored -> close());
+      emitter.onTimeout(this::finish);
+      try {
+        subscribe.run();
         heartbeat = timer.scheduleAtFixedRate(
             () -> emit(SseEmitter.event().comment("keepalive")), 10, 10, TimeUnit.SECONDS);
       } catch (RuntimeException error) {
@@ -105,7 +124,7 @@ class ConversationEvents {
     private synchronized void close() {
       if (closed) return;
       closed = true;
-      if (threadListener != null) threadListener.remove();
+      if (updatesListener != null) updatesListener.remove();
       if (connectionListener != null) connectionListener.remove();
       if (heartbeat != null) heartbeat.cancel(false);
     }

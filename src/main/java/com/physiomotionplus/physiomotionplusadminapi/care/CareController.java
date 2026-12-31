@@ -114,6 +114,11 @@ public class CareController {
     return care.open(actor(p), body.videoId());
   }
 
+  @GetMapping(path = "/inbox/updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+  SseEmitter inboxUpdates(@AuthenticationPrincipal FirebasePrincipal p) throws Exception {
+    return conversationEvents.openInbox(actor(p));
+  }
+
   @GetMapping(path = "/threads/{id}/updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   SseEmitter updates(@AuthenticationPrincipal FirebasePrincipal p, @PathVariable String id)
       throws Exception {

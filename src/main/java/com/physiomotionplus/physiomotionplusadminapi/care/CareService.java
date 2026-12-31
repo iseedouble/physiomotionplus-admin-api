@@ -102,6 +102,21 @@ public class CareService {
     return q.getDocuments().stream().map(CareService::data).toList();
   }
 
+  DocumentReference inboxChanges(Actor actor) throws Exception {
+    role(actor, "physio");
+    return inboxChanges(actor.role(), actor.uid());
+  }
+
+  private DocumentReference inboxChanges(String role, String uid) {
+    return db.collection("careInboxChanges").document(hash(role + ":" + uid));
+  }
+
+  private void recordInboxChange(Transaction tx, DocumentSnapshot connection) {
+    var change = Map.of("version", FieldValue.increment(1));
+    tx.set(inboxChanges("client", connection.getString("clientId")), change, SetOptions.merge());
+    tx.set(inboxChanges("physio", connection.getString("physioId")), change, SetOptions.merge());
+  }
+
   CollectionReference connections() {
     return db.collection("careConnections");
   }
@@ -248,6 +263,7 @@ public class CareService {
               } else if (!Set.of("pending", "active").contains(old))
                 throw error(409, "Connection is already closed.");
               tx.update(ref, Map.of("status", status, "updatedAt", System.currentTimeMillis()));
+              recordInboxChange(tx, c);
               if (l.exists() && connectionId.equals(l.getString("connectionId")))
                 tx.update(lock, "status", status);
               return Map.of("status", status);
@@ -373,6 +389,7 @@ public class CareService {
               record.put("sequence", 0L);
               tx.set(ref, record);
               tx.update(c.getReference(), "updatedAt", System.currentTimeMillis());
+              recordInboxChange(tx, c);
               record.put("id", threadId);
               return record;
             }));
@@ -414,6 +431,7 @@ public class CareService {
       record.put("updatedAt", System.currentTimeMillis());
       record.put("sequence", 0L);
       tx.set(ref, record);
+      recordInboxChange(tx, connection);
       record.put("id", threadId);
       return record;
     }));
@@ -521,6 +539,7 @@ public class CareService {
                   "lastMessagePreview", body.substring(0, body.offsetByCodePoints(0, Math.min(160, body.codePointCount(0, body.length())))),
                   "lastMessageSenderRole", a.role, "lastMessageAt", now));
               tx.update(c.getReference(), "updatedAt", now);
+              recordInboxChange(tx, c);
               var result = new HashMap<>(m);
               result.put("id", message.id());
               return result;
